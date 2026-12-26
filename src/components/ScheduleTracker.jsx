@@ -165,7 +165,31 @@ function ScheduleTracker() {
       return
     }
     const highestNumber = (existingIds || []).reduce((max, row) => {
-      const match = row.item_id?.match(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\  function editor(item, field, type) {') + '(\\d+)
+      const parts = String(row.item_id || '').split('-')
+      const suffix = Number(parts[parts.length - 1])
+      return Number.isFinite(suffix) ? Math.max(max, suffix) : max
+    }, 0)
+    const itemId = prefix + String(highestNumber + 1).padStart(3, '0')
+    const maxSortOrder = items.reduce((max, row) => Math.max(max, Number(row.sort_order) || 0), 0)
+    const payload = {
+      ...newItem,
+      task_deliverable: newItem.task_deliverable.trim(),
+      tracker_id: selectedTracker,
+      item_id: itemId,
+      sort_order: maxSortOrder + 1,
+    }
+    const { data, error: insertError } = await supabase.from('schedule_items').insert(payload).select().single()
+    if (insertError) setError('Could not add action item: ' + insertError.message)
+    else {
+      setItems(current => [...current, data])
+      setSaveStates(current => ({ ...current, [data.id]: 'Saved' }))
+      setNewItem({ task_deliverable: '', week: '', phase_sprint: '', start_date: '', end_date: '', status: 'Not Started', what_is_pending: '', dependency_owner: '', client_owner: '', internal_owner: '', revised_start: '', revised_end: '' })
+      setShowAddForm(false)
+    }
+    setAddingItem(false)
+  }
+
+  function editor(item, field, type) {') + '(\\d+)
     const value = item[field] ?? ''
     if (type === 'status' || type === 'client' || type === 'internal') {
       const options = type === 'status' ? STATUSES : owners.filter(o => o.owner_type === (type === 'client' ? 'CLIENT' : 'INTERNAL')).map(o => o.owner_name)
