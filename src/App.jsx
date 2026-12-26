@@ -4,10 +4,12 @@ import { supabase } from './lib/supabase'
 import Login from './components/Login'
 import ImportSchedule from './components/ImportSchedule'
 import ScheduleTracker from './components/ScheduleTracker'
+import OwnerManagement from './components/OwnerManagement'
 
 function App() {
   const [session, setSession] = useState(null)
   const [checkingSession, setCheckingSession] = useState(true)
+  const [activePage, setActivePage] = useState('schedule')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -56,5 +58,15 @@ function App() {
     </>
   )
 }
+
+const navButton = (active) => ({
+  padding: '9px 14px',
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  background: active ? '#eff6ff' : '#fff',
+  color: active ? '#1d4ed8' : '#334155',
+  fontWeight: 600,
+  cursor: 'pointer',
+})
 
 export default App
