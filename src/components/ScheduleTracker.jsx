@@ -52,6 +52,7 @@ function ScheduleTracker() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [saveStates, setSaveStates] = useState({})
+  const [filters, setFilters] = useState({ status: '', client_owner: '', internal_owner: '', start_date: '', end_date: '' })
   const timers = useRef({})
   const pending = useRef({})
   const latestItems = useRef([])
@@ -151,6 +152,16 @@ function ScheduleTracker() {
   }
 
   const trackerName = trackers.find(t => t.id === selectedTracker)?.tracker_name || ''
+  const filteredItems = items.filter(item =>
+    (!filters.status || item.status === filters.status) &&
+    (!filters.client_owner || item.client_owner === filters.client_owner) &&
+    (!filters.internal_owner || item.internal_owner === filters.internal_owner) &&
+    (!filters.start_date || item.start_date === filters.start_date) &&
+    (!filters.end_date || item.end_date === filters.end_date)
+  )
+  const filterInputStyle = { ...inputStyle, minWidth: 150, background: '#fff' }
+  const clientOwners = owners.filter(o => o.owner_type === 'CLIENT').map(o => o.owner_name)
+  const internalOwners = owners.filter(o => o.owner_type === 'INTERNAL').map(o => o.owner_name)
   return <main style={{ padding: 28, width: '100%', boxSizing: 'border-box' }}>
     <h1 style={{ marginBottom: 8 }}>Schedule Tracker</h1>
     <p style={{ color: '#64748b', marginBottom: 24 }}>Edit schedule items directly in the grid. Changes save automatically.</p>
@@ -164,9 +175,41 @@ function ScheduleTracker() {
     {error && <p style={{ color: '#b91c1c', background: '#fef2f2', padding: 12, borderRadius: 6 }}>{error}</p>}
     {loading ? <p>Loading schedule...</p> : selectedTracker ? <>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-        <div><h2 style={{ margin: 0 }}>{trackerName}</h2><p style={{ color: '#64748b', margin: '6px 0 0' }}>{items.length} schedule items</p></div>
+        <div><h2 style={{ margin: 0 }}>{trackerName}</h2><p style={{ color: '#64748b', margin: '6px 0 0' }}>{filteredItems.length} of {items.length} schedule items</p></div>
         <span style={{ color: '#64748b', fontSize: 13 }}>Auto-save: 0.8 seconds after you stop editing a row.</span>
       </div>
+      <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <strong>Filter Schedule Items</strong>
+          <button type="button" onClick={() => setFilters({ status: '', client_owner: '', internal_owner: '', start_date: '', end_date: '' })} style={{ border: '1px solid #cbd5e1', borderRadius: 5, background: '#fff', padding: '7px 12px', cursor: 'pointer' }}>Clear Filters</button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+          <label style={filterLabelStyle}>Status
+            <select value={filters.status} onChange={e => setFilters(v => ({ ...v, status: e.target.value }))} style={filterInputStyle}>
+              <option value="">All statuses</option>
+              {STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+            </select>
+          </label>
+          <label style={filterLabelStyle}>Client Owner
+            <select value={filters.client_owner} onChange={e => setFilters(v => ({ ...v, client_owner: e.target.value }))} style={filterInputStyle}>
+              <option value="">All client owners</option>
+              {clientOwners.map(owner => <option key={owner} value={owner}>{owner}</option>)}
+            </select>
+          </label>
+          <label style={filterLabelStyle}>Internal Owner
+            <select value={filters.internal_owner} onChange={e => setFilters(v => ({ ...v, internal_owner: e.target.value }))} style={filterInputStyle}>
+              <option value="">All internal owners</option>
+              {internalOwners.map(owner => <option key={owner} value={owner}>{owner}</option>)}
+            </select>
+          </label>
+          <label style={filterLabelStyle}>Start Date
+            <input type="date" value={filters.start_date} onChange={e => setFilters(v => ({ ...v, start_date: e.target.value }))} style={filterInputStyle} />
+          </label>
+          <label style={filterLabelStyle}>End Date
+            <input type="date" value={filters.end_date} onChange={e => setFilters(v => ({ ...v, end_date: e.target.value }))} style={filterInputStyle} />
+          </label>
+        </div>
+      </section>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 10, fontSize: 12, color: '#475569' }}>
         {Object.entries(STATUS_COLORS).map(([status, color]) => <span key={status} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: color, border: '1px solid #cbd5e1' }} />{status}</span>)}
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 4, height: 14, background: '#2563eb', borderRadius: 2 }} />Current week</span>
@@ -177,7 +220,7 @@ function ScheduleTracker() {
             <tr>{['Item ID', ...FIELDS.map(f => f[1]), 'Save Status'].map(label => <th key={label} style={{ padding: 10, borderBottom: '1px solid #cbd5e1', whiteSpace: 'nowrap', fontSize: 12, background: '#f1f5f9' }}>{label}</th>)}</tr>
           </thead>
           <tbody>
-            {items.map(item => {
+            {filteredItems.map(item => {
               const rowColor = STATUS_COLORS[item.status] || '#ffffff'
               const currentWeek = isInCurrentWeek(item)
               const rowCellStyle = { ...cellStyle, background: rowColor, borderTop: currentWeek ? '2px solid #2563eb' : undefined, borderBottom: currentWeek ? '2px solid #2563eb' : cellStyle.borderBottom }
@@ -187,7 +230,7 @@ function ScheduleTracker() {
               <td style={{ ...rowCellStyle, minWidth: 110, color: saveStates[item.id] === 'Save failed' ? '#b91c1c' : '#64748b' }}>{saveStates[item.id] || 'Saved'}</td>
             </tr>
             })}
-            {!items.length && <tr><td colSpan={FIELDS.length + 2} style={{ padding: 24, textAlign: 'center' }}>No schedule items found.</td></tr>}
+            {!filteredItems.length && <tr><td colSpan={FIELDS.length + 2} style={{ padding: 24, textAlign: 'center' }}>{items.length ? 'No schedule items match the selected filters.' : 'No schedule items found.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -195,5 +238,5 @@ function ScheduleTracker() {
   </main>
 }
 
-const cellStyle = { padding: 7, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle' }
+const filterLabelStyle = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#334155' }\nconst cellStyle = { padding: 7, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle' }
 export default ScheduleTracker
