@@ -238,5 +238,6 @@ function ScheduleTracker() {
   </main>
 }
 
-const filterLabelStyle = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#334155' }\nconst cellStyle = { padding: 7, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle' }
+const filterLabelStyle = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#334155' }
+const cellStyle = { padding: 7, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle' }
 export default ScheduleTracker
