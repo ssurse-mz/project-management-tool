@@ -189,7 +189,7 @@ function ScheduleTracker() {
     setAddingItem(false)
   }
 
-  function editor(item, field, type) {') + '(\\d+)
+  function editor(item, field, type) {
     const value = item[field] ?? ''
     if (type === 'status' || type === 'client' || type === 'internal') {
       const options = type === 'status' ? STATUSES : owners.filter(o => o.owner_type === (type === 'client' ? 'CLIENT' : 'INTERNAL')).map(o => o.owner_name)
