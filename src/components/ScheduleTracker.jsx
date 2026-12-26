@@ -12,7 +12,37 @@ const FIELDS = [
 ]
 const DATE_FIELDS = ['start_date', 'end_date', 'revised_start', 'revised_end']
 const STATUSES = ['Not Started', 'In Progress', 'On Hold', 'Completed', 'Cancelled']
-const inputStyle = { width: '100%', minWidth: 115, boxSizing: 'border-box', padding: 8, border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', font: 'inherit', fontSize: 13 }
+const inputStyle = { width: '100%', minWidth: 115, boxSizing: 'border-box', padding: 8, border: '1px solid #cbd5e1', borderRadius: 4, background: 'transparent', font: 'inherit', fontSize: 13 }
+
+const STATUS_COLORS = {
+  'Not Started': '#f1f5f9',
+  'In Progress': '#eaf3ff',
+  'On Hold': '#fff5df',
+  'Completed': '#eaf7ee',
+  'Cancelled': '#fceeee',
+}
+
+function parseLocalDate(value) {
+  if (!value) return null
+  const parts = String(value).slice(0, 10).split('-').map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null
+  const date = new Date(parts[0], parts[1] - 1, parts[2])
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function isInCurrentWeek(item) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const monday = new Date(today)
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  const start = parseLocalDate(item.revised_start || item.start_date)
+  const end = parseLocalDate(item.revised_end || item.end_date)
+  const first = start || end
+  const last = end || start
+  return Boolean(first && last && first <= sunday && last >= monday)
+}
 
 function ScheduleTracker() {
   const [trackers, setTrackers] = useState([])
@@ -137,17 +167,26 @@ function ScheduleTracker() {
         <div><h2 style={{ margin: 0 }}>{trackerName}</h2><p style={{ color: '#64748b', margin: '6px 0 0' }}>{items.length} schedule items</p></div>
         <span style={{ color: '#64748b', fontSize: 13 }}>Auto-save: 0.8 seconds after you stop editing a row.</span>
       </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 10, fontSize: 12, color: '#475569' }}>
+        {Object.entries(STATUS_COLORS).map(([status, color]) => <span key={status} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: color, border: '1px solid #cbd5e1' }} />{status}</span>)}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 4, height: 14, background: '#2563eb', borderRadius: 2 }} />Current week</span>
+      </div>
       <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'auto', maxHeight: '72vh', width: '100%' }}>
         <table style={{ width: '100%', minWidth: 2300, borderCollapse: 'separate', borderSpacing: 0, textAlign: 'left' }}>
           <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
             <tr>{['Item ID', ...FIELDS.map(f => f[1]), 'Save Status'].map(label => <th key={label} style={{ padding: 10, borderBottom: '1px solid #cbd5e1', whiteSpace: 'nowrap', fontSize: 12, background: '#f1f5f9' }}>{label}</th>)}</tr>
           </thead>
           <tbody>
-            {items.map(item => <tr key={item.id}>
-              <td style={{ ...cellStyle, fontWeight: 600, background: '#f8fafc' }}>{item.item_id}</td>
-              {FIELDS.map(([field, label, type]) => <td key={field} style={cellStyle}>{editor(item, field, type)}</td>)}
-              <td style={{ ...cellStyle, minWidth: 110, color: saveStates[item.id] === 'Save failed' ? '#b91c1c' : '#64748b' }}>{saveStates[item.id] || 'Saved'}</td>
-            </tr>)}
+            {items.map(item => {
+              const rowColor = STATUS_COLORS[item.status] || '#ffffff'
+              const currentWeek = isInCurrentWeek(item)
+              const rowCellStyle = { ...cellStyle, background: rowColor, borderTop: currentWeek ? '2px solid #2563eb' : undefined, borderBottom: currentWeek ? '2px solid #2563eb' : cellStyle.borderBottom }
+              return <tr key={item.id} style={{ background: rowColor }}>
+              <td style={{ ...rowCellStyle, fontWeight: 700, borderLeft: currentWeek ? '4px solid #2563eb' : '4px solid transparent', whiteSpace: 'nowrap' }}>{item.item_id}{currentWeek && <div style={{ color: '#1d4ed8', fontSize: 10, fontWeight: 700, marginTop: 3 }}>THIS WEEK</div>}</td>
+              {FIELDS.map(([field, label, type]) => <td key={field} style={rowCellStyle}>{editor(item, field, type)}</td>)}
+              <td style={{ ...rowCellStyle, minWidth: 110, color: saveStates[item.id] === 'Save failed' ? '#b91c1c' : '#64748b' }}>{saveStates[item.id] || 'Saved'}</td>
+            </tr>
+            })}
             {!items.length && <tr><td colSpan={FIELDS.length + 2} style={{ padding: 24, textAlign: 'center' }}>No schedule items found.</td></tr>}
           </tbody>
         </table>
