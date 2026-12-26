@@ -54,7 +54,14 @@ function App() {
         </button>
       </div>
 
-     <ScheduleTracker /> 
+      <nav style={{ display: 'flex', gap: 8, padding: '12px 30px', background: '#fff', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
+        <button onClick={() => setActivePage('schedule')} style={navButton(activePage === 'schedule')}>Schedule Tracker</button>
+        <button onClick={() => setActivePage('owners')} style={navButton(activePage === 'owners')}>Owner Master List</button>
+        <button onClick={() => setActivePage('import')} style={navButton(activePage === 'import')}>Import Schedule</button>
+      </nav>
+      {activePage === 'schedule' && <ScheduleTracker />}
+      {activePage === 'owners' && <OwnerManagement />}
+      {activePage === 'import' && <ImportSchedule />}
     </>
   )
 }
