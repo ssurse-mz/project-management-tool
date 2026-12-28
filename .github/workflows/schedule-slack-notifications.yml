@@ -1,0 +1,26 @@
+name: Schedule Slack notifications
+
+on:
+  schedule:
+    # Daily at 14:00 Asia/Kolkata (08:30 UTC)
+    - cron: "30 8 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-slack-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Invoke Supabase Slack notification function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NOTIFICATION_CRON_SECRET: ${{ secrets.NOTIFICATION_CRON_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$NOTIFICATION_CRON_SECRET" ]; then
+            echo "Missing SUPABASE_URL or NOTIFICATION_CRON_SECRET repository secret."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            -X POST "${SUPABASE_URL}/functions/v1/send-schedule-slack-notifications" \
+            -H "Content-Type: application/json" \
+            -H "x-notification-secret: ${NOTIFICATION_CRON_SECRET}" \
+            -d '{}'
