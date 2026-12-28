@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
   const today = localDate(now, "Asia/Kolkata");
   const dayOfWeek = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }).format(now);
   const results: Record<string, number> = { sent: 0, failed: 0, skipped: 0 };
+  const skipReasons: Record<string, number> = { missing_email: 0, existing_log: 0, log_insert_error: 0 };
 
   const { data: rawItems, error: itemsError } = await supabase.from("schedule_items")
     .select("id,item_id,task_deliverable,start_date,end_date,revised_start,revised_end,status,week,phase_sprint,internal_owner,tracker_id,schedule_trackers(project_id,tracker_name,projects(project_name))")
@@ -107,16 +108,28 @@ Deno.serve(async (req) => {
   const nextMonday = addDays(today, dayOfWeek === "Fri" ? 3 : dayOfWeek === "Sat" ? 2 : dayOfWeek === "Sun" ? 1 : (8 - ((new Date(today + "T00:00:00Z").getUTCDay() || 7))) % 7);
   const nextSunday = addDays(nextMonday, 6);
 
-  async function send(owner: typeof owners[number], type: "NEXT_WEEK_DIGEST" | "DUE_DATE_REMINDER", group: Item[], periodKey: string, projectId: string, projectName: string) {
-    if (!owner.email_address) { results.skipped++; return; }
-    const existing = await supabase.from("email_notification_log").select("id").eq("recipient_email", owner.email_address)
-      .eq("notification_type", type).eq("period_key", periodKey).limit(1);
-    if (existing.data?.length) { results.skipped++; return; }
+  async function send(owner: typeof owners[number], type: "NEXT_WEEK_DIGEST" | "DUE_DATE_REMINDER", group: Item[], periodKey: string, projectId: string, projectName: string, scheduleItemId: string | null = null) {
+    if (!owner.email_address?.trim()) { results.skipped++; skipReasons.missing_email++; return; }
+    let existingQuery = supabase.from("email_notification_log").select("id,notification_status")
+      .eq("recipient_email", owner.email_address.trim()).eq("notification_type", type).eq("period_key", periodKey);
+    existingQuery = scheduleItemId ? existingQuery.eq("schedule_item_id", scheduleItemId) : existingQuery.is("schedule_item_id", null);
+    const existing = await existingQuery.limit(1);
+    if (existing.error) { results.failed++; return; }
+    if (existing.data?.length) {
+      const priorStatus = existing.data[0].notification_status;
+      if (priorStatus === "FAILED") {
+        await supabase.from("email_notification_log").delete().eq("id", existing.data[0].id);
+      } else {
+        results.skipped++;
+        skipReasons.existing_log++;
+        return;
+      }
+    }
     const inserted = await supabase.from("email_notification_log").insert({
-      project_id: projectId, owner_id: owner.id, recipient_email: owner.email_address,
-      notification_type: type, period_key: periodKey, notification_status: "PENDING",
+      project_id: projectId, owner_id: owner.id, recipient_email: owner.email_address.trim(),
+      notification_type: type, period_key: periodKey, schedule_item_id: scheduleItemId, notification_status: "PENDING",
     }).select("id").single();
-    if (inserted.error) { results.failed++; return; }
+    if (inserted.error) { results.failed++; skipReasons.log_insert_error++; return; }
 
     const subject = type === "NEXT_WEEK_DIGEST"
       ? `Next week's schedule – ${projectName} – ${periodKey}`
@@ -126,7 +139,7 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: fromEmail, to: [owner.email_address], subject,
+          from: fromEmail, to: [owner.email_address.trim()], subject,
           html: emailHtml(owner.owner_name, projectName, type, group, periodKey),
         }),
       });
@@ -165,9 +178,11 @@ Deno.serve(async (req) => {
     }
     if (dueEnabled) {
       const dueTasks = group.tasks.filter(item => (item.revised_end || item.end_date) === addDays(today, 2));
-      if (dueTasks.length) await send(group.owner, "DUE_DATE_REMINDER", dueTasks, today + ":" + addDays(today, 2), group.projectId, group.projectName);
+      for (const item of dueTasks) {
+        await send(group.owner, "DUE_DATE_REMINDER", [item], today + ":" + addDays(today, 2), group.projectId, group.projectName, item.id);
+      }
     }
   }
 
-  return new Response(JSON.stringify({ date: today, dayOfWeek, nextMonday, nextSunday, ...results }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ date: today, dayOfWeek, nextMonday, nextSunday, ...results, skipReasons }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });

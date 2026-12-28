@@ -174,6 +174,8 @@ function ScheduleTracker() {
     const payload = {
       ...newItem,
       task_deliverable: newItem.task_deliverable.trim(),
+      revised_start: newItem.revised_start || null,
+      revised_end: newItem.revised_end || null,
       tracker_id: selectedTracker,
       item_id: itemId,
       sort_order: maxSortOrder + 1,
@@ -286,7 +288,7 @@ function ScheduleTracker() {
       </form>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 10, fontSize: 12, color: '#475569' }}>
         {Object.entries(STATUS_COLORS).map(([status, color]) => <span key={status} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: color, border: '1px solid #cbd5e1' }} />{status}</span>)}
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 4, height: 14, background: '#2563eb', borderRadius: 2 }} />Current week</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 3 }} />Current week</span>
       </div>
       <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'auto', maxHeight: '72vh', width: '100%' }}>
         <table style={{ width: '100%', minWidth: 2300, borderCollapse: 'separate', borderSpacing: 0, textAlign: 'left' }}>
@@ -295,11 +297,12 @@ function ScheduleTracker() {
           </thead>
           <tbody>
             {filteredItems.map(item => {
-              const rowColor = STATUS_COLORS[item.status] || '#ffffff'
+              const statusRowColor = STATUS_COLORS[item.status] || '#ffffff'
               const currentWeek = isInCurrentWeek(item)
-              const rowCellStyle = { ...cellStyle, background: rowColor, borderTop: currentWeek ? '2px solid #2563eb' : undefined, borderBottom: currentWeek ? '2px solid #2563eb' : cellStyle.borderBottom }
+              const rowColor = currentWeek ? '#fef3c7' : statusRowColor
+              const rowCellStyle = { ...cellStyle, background: rowColor, borderTop: currentWeek ? '2px solid #f59e0b' : undefined, borderBottom: currentWeek ? '2px solid #f59e0b' : cellStyle.borderBottom }
               return <tr key={item.id} style={{ background: rowColor }}>
-              <td style={{ ...rowCellStyle, fontWeight: 700, borderLeft: currentWeek ? '4px solid #2563eb' : '4px solid transparent', whiteSpace: 'nowrap' }}>{item.item_id}{currentWeek && <div style={{ color: '#1d4ed8', fontSize: 10, fontWeight: 700, marginTop: 3 }}>THIS WEEK</div>}</td>
+              <td style={{ ...rowCellStyle, fontWeight: 700, borderLeft: currentWeek ? '4px solid #d97706' : '4px solid transparent', whiteSpace: 'nowrap' }}>{item.item_id}{currentWeek && <div style={{ color: '#92400e', fontSize: 10, fontWeight: 700, marginTop: 3 }}>THIS WEEK</div>}</td>
               {FIELDS.map(([field, label, type]) => <td key={field} style={rowCellStyle}>{editor(item, field, type)}</td>)}
               <td style={{ ...rowCellStyle, minWidth: 110, color: saveStates[item.id] === 'Save failed' ? '#b91c1c' : '#64748b' }}>{saveStates[item.id] || 'Saved'}</td>
               <td style={rowCellStyle}><button type="button" onClick={() => deleteActionItem(item)} style={{ color: '#b91c1c', background: '#fff', border: '1px solid #fecaca', borderRadius: 5, padding: '6px 9px', cursor: 'pointer' }}>Delete</button></td>
