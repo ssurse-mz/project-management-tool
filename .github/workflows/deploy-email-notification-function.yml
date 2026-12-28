@@ -9,6 +9,8 @@ jobs:
     steps:
       - name: Check out development branch
         uses: actions/checkout@v4
+        with:
+          ref: development
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
@@ -35,4 +37,5 @@ jobs:
 
           supabase functions deploy send-schedule-email-notifications \
             --project-ref "$PROJECT_REF" \
-            --no-verify-jwt
+            --no-verify-jwt \
+            --yes
