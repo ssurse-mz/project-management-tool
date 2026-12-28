@@ -108,10 +108,12 @@ Deno.serve(async (req) => {
   const nextMonday = addDays(today, dayOfWeek === "Fri" ? 3 : dayOfWeek === "Sat" ? 2 : dayOfWeek === "Sun" ? 1 : (8 - ((new Date(today + "T00:00:00Z").getUTCDay() || 7))) % 7);
   const nextSunday = addDays(nextMonday, 6);
 
-  async function send(owner: typeof owners[number], type: "NEXT_WEEK_DIGEST" | "DUE_DATE_REMINDER", group: Item[], periodKey: string, projectId: string, projectName: string) {
+  async function send(owner: typeof owners[number], type: "NEXT_WEEK_DIGEST" | "DUE_DATE_REMINDER", group: Item[], periodKey: string, projectId: string, projectName: string, scheduleItemId: string | null = null) {
     if (!owner.email_address?.trim()) { results.skipped++; skipReasons.missing_email++; return; }
-    const existing = await supabase.from("email_notification_log").select("id,notification_status").eq("recipient_email", owner.email_address.trim())
-      .eq("notification_type", type).eq("period_key", periodKey).limit(1);
+    let existingQuery = supabase.from("email_notification_log").select("id,notification_status")
+      .eq("recipient_email", owner.email_address.trim()).eq("notification_type", type).eq("period_key", periodKey);
+    existingQuery = scheduleItemId ? existingQuery.eq("schedule_item_id", scheduleItemId) : existingQuery.is("schedule_item_id", null);
+    const existing = await existingQuery.limit(1);
     if (existing.error) { results.failed++; return; }
     if (existing.data?.length) {
       const priorStatus = existing.data[0].notification_status;
@@ -125,7 +127,7 @@ Deno.serve(async (req) => {
     }
     const inserted = await supabase.from("email_notification_log").insert({
       project_id: projectId, owner_id: owner.id, recipient_email: owner.email_address.trim(),
-      notification_type: type, period_key: periodKey, notification_status: "PENDING",
+      notification_type: type, period_key: periodKey, schedule_item_id: scheduleItemId, notification_status: "PENDING",
     }).select("id").single();
     if (inserted.error) { results.failed++; skipReasons.log_insert_error++; return; }
 
@@ -176,7 +178,9 @@ Deno.serve(async (req) => {
     }
     if (dueEnabled) {
       const dueTasks = group.tasks.filter(item => (item.revised_end || item.end_date) === addDays(today, 2));
-      if (dueTasks.length) await send(group.owner, "DUE_DATE_REMINDER", dueTasks, today + ":" + addDays(today, 2), group.projectId, group.projectName);
+      for (const item of dueTasks) {
+        await send(group.owner, "DUE_DATE_REMINDER", [item], today + ":" + addDays(today, 2), group.projectId, group.projectName, item.id);
+      }
     }
   }
 
