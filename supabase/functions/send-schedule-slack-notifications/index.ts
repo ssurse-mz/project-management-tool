@@ -83,15 +83,29 @@ Deno.serve(async (req) => {
     if (!type) continue;
     result.examined++;
 
-    const existing = await supabase.from("slack_notification_log").select("id")
-      .eq("schedule_item_id", item.id).eq("notification_type", type).eq("period_key", endDate).limit(1);
-    if (existing.data?.length) { result.skipped++; continue; }
+    const existing = await supabase.from("slack_notification_log").select("id,notification_status")
+      .eq("schedule_item_id", item.id).eq("notification_type", type).eq("period_key", endDate).limit(1).maybeSingle();
 
-    const log = await supabase.from("slack_notification_log").insert({
-      project_id: projectId, owner_id: owner.id, schedule_item_id: item.id,
-      notification_type: type, period_key: endDate, notification_status: "PENDING",
-    }).select("id").single();
-    if (log.error) { result.skipped++; continue; }
+    let logId: string;
+    if (existing.data) {
+      if (existing.data.notification_status === "SENT" || existing.data.notification_status === "PENDING") {
+        result.skipped++;
+        continue;
+      }
+      const retry = await supabase.from("slack_notification_log").update({
+        owner_id: owner.id, notification_status: "PENDING", error_message: null,
+        recipient_slack_user_id: null, slack_message_ts: null, sent_at: null,
+      }).eq("id", existing.data.id).select("id").single();
+      if (retry.error || !retry.data) { result.skipped++; continue; }
+      logId = retry.data.id;
+    } else {
+      const created = await supabase.from("slack_notification_log").insert({
+        project_id: projectId, owner_id: owner.id, schedule_item_id: item.id,
+        notification_type: type, period_key: endDate, notification_status: "PENDING",
+      }).select("id").single();
+      if (created.error || !created.data) { result.skipped++; continue; }
+      logId = created.data.id;
+    }
 
     try {
       if (!owner.email_address) throw new Error("Internal Owner email address is missing");
@@ -116,12 +130,12 @@ Deno.serve(async (req) => {
       await supabase.from("slack_notification_log").update({
         recipient_slack_user_id: slackUserId, slack_message_ts: posted.ts,
         notification_status: "SENT", sent_at: new Date().toISOString()
-      }).eq("id", log.data.id);
+      }).eq("id", logId);
       result.sent++;
     } catch (error) {
       await supabase.from("slack_notification_log").update({
         notification_status: "FAILED", error_message: String(error)
-      }).eq("id", log.data.id);
+      }).eq("id", logId);
       result.failed++;
     }
   }
