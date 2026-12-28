@@ -5,6 +5,7 @@ import Login from './components/Login'
 import ImportSchedule from './components/ImportSchedule'
 import ScheduleTracker from './components/ScheduleTracker'
 import OwnerManagement from './components/OwnerManagement'
+import ProjectMasterList from './components/ProjectMasterList'
 
 function App() {
   const [session, setSession] = useState(null)
@@ -55,11 +56,13 @@ function App() {
       </div>
 
       <nav style={{ display: 'flex', gap: 8, padding: '12px 30px', background: '#fff', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
+        <button onClick={() => setActivePage('projects')} style={navButton(activePage === 'projects')}>Project Master List</button>
         <button onClick={() => setActivePage('schedule')} style={navButton(activePage === 'schedule')}>Schedule Tracker</button>
         <button onClick={() => setActivePage('owners')} style={navButton(activePage === 'owners')}>Owner Master List</button>
         <button onClick={() => setActivePage('import')} style={navButton(activePage === 'import')}>Import Schedule</button>
       </nav>
-      {activePage === 'schedule' && <ScheduleTracker />}
+      {activePage === 'projects' && <ProjectMasterList />}
+      {activePage === 'schedule' && <ScheduleTracker />
       {activePage === 'owners' && <OwnerManagement />}
       {activePage === 'import' && <ImportSchedule />}
     </>
