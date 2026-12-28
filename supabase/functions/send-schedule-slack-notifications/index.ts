@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify(body),
     });
     const json = await response.json();
-    if (!response.ok || !json.ok) throw new Error(json.error || "Slack API request failed");
+    if (!response.ok || !json.ok) throw new Error(method + ": " + (json.error || "Slack API request failed"));
     return json;
   }
 
@@ -109,7 +109,10 @@ Deno.serve(async (req) => {
         `*Status:* ${escapeText(item.status || "Not Started")}`,
         "Please review this item in the Project Management Tool."
       ].join("\n");
-      const posted = await slackApi("chat.postMessage", { channel: slackUserId, text: message });
+      const conversation = await slackApi("conversations.open", { users: slackUserId });
+      const dmChannelId = conversation.channel?.id as string | undefined;
+      if (!dmChannelId) throw new Error("conversations.open: Slack did not return a DM channel ID");
+      const posted = await slackApi("chat.postMessage", { channel: dmChannelId, text: message });
       await supabase.from("slack_notification_log").update({
         recipient_slack_user_id: slackUserId, slack_message_ts: posted.ts,
         notification_status: "SENT", sent_at: new Date().toISOString()
