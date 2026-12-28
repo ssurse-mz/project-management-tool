@@ -62,7 +62,7 @@ function App() {
         <button onClick={() => setActivePage('import')} style={navButton(activePage === 'import')}>Import Schedule</button>
       </nav>
       {activePage === 'projects' && <ProjectMasterList />}
-      {activePage === 'schedule' && <ScheduleTracker />
+      {activePage === 'schedule' && <ScheduleTracker />}
       {activePage === 'owners' && <OwnerManagement />}
       {activePage === 'import' && <ImportSchedule />}
     </>
