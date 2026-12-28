@@ -57,11 +57,17 @@ Deno.serve(async (req) => {
   const result = { date: today, sent: 0, failed: 0, skipped: 0, examined: 0 };
 
   async function slackApi(method: string, body: Record<string, unknown>) {
-    const response = await fetch("https://slack.com/api/" + method, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(body),
-    });
+    const isLookup = method === "users.lookupByEmail";
+    const url = new URL("https://slack.com/api/" + method);
+    const headers: Record<string, string> = { Authorization: "Bearer " + token };
+    const request: RequestInit = { method: isLookup ? "GET" : "POST", headers };
+    if (isLookup) {
+      for (const [key, value] of Object.entries(body)) url.searchParams.set(key, String(value));
+    } else {
+      headers["Content-Type"] = "application/json; charset=utf-8";
+      request.body = JSON.stringify(body);
+    }
+    const response = await fetch(url.toString(), request);
     const json = await response.json();
     if (!response.ok || !json.ok) throw new Error(method + ": " + (json.error || "Slack API request failed"));
     return json;
@@ -109,7 +115,7 @@ Deno.serve(async (req) => {
 
     try {
       if (!owner.email_address) throw new Error("Internal Owner email address is missing");
-      const lookup = await slackApi("users.lookupByEmail", { email: owner.email_address });
+      const lookup = await slackApi("users.lookupByEmail", { email: owner.email_address.trim() });
       const slackUserId = lookup.user?.id as string | undefined;
       if (!slackUserId) throw new Error("Slack user was not found for the Internal Owner email");
       const projectName = item.schedule_trackers?.projects?.project_name || "Project";
