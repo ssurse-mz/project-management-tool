@@ -1,9 +1,11 @@
 name: Schedule email reminders
+
 on:
   schedule:
     # 08:30 UTC = 14:00 Asia/Kolkata
     - cron: "30 8 * * *"
   workflow_dispatch:
+
 jobs:
   send-reminders:
     runs-on: ubuntu-latest
@@ -13,6 +15,11 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           NOTIFICATION_CRON_SECRET: ${{ secrets.NOTIFICATION_CRON_SECRET }}
         run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$NOTIFICATION_CRON_SECRET" ]; then
+            echo "Missing SUPABASE_URL or NOTIFICATION_CRON_SECRET repository secret."
+            exit 1
+          fi
+
           curl --fail-with-body --silent --show-error \
             -X POST "${SUPABASE_URL}/functions/v1/send-schedule-email-notifications" \
             -H "Content-Type: application/json" \
