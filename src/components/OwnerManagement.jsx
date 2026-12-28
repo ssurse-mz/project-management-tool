@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
-const emptyForm = { owner_name: '', owner_type: 'INTERNAL' }
+const emptyForm = { owner_name: '', owner_type: 'INTERNAL', email_address: '', slack_username: '' }
 
 function OwnerManagement() {
   const [projects, setProjects] = useState([])
@@ -65,6 +65,8 @@ function OwnerManagement() {
       project_id: projectId,
       owner_name: form.owner_name.trim(),
       owner_type: form.owner_type,
+      email_address: form.email_address.trim() || null,
+      slack_username: form.slack_username.trim() || null,
       is_active: true,
       updated_at: new Date().toISOString(),
     }
@@ -82,7 +84,7 @@ function OwnerManagement() {
 
   function editOwner(owner) {
     setEditingId(owner.id)
-    setForm({ owner_name: owner.owner_name, owner_type: owner.owner_type })
+    setForm({ owner_name: owner.owner_name, owner_type: owner.owner_type, email_address: owner.email_address || '', slack_username: owner.slack_username || '' })
     setMessage('')
     setError('')
   }
@@ -128,7 +130,7 @@ function OwnerManagement() {
       {projectId && <>
         <form onSubmit={saveOwner} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 20, marginBottom: 20 }}>
           <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit Owner' : 'Add Owner'}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1fr) minmax(180px, 0.6fr) auto', gap: 12, alignItems: 'end' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, alignItems: 'end' }}>
             <div>
               <label style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>Owner Name *</label>
               <input value={form.owner_name} onChange={e => setForm({ ...form, owner_name: e.target.value })} placeholder="Enter owner name" style={inputStyle} required />
@@ -140,7 +142,15 @@ function OwnerManagement() {
                 <option value="CLIENT">Client</option>
               </select>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>Email Address</label>
+              <input type="email" value={form.email_address} onChange={e => setForm({ ...form, email_address: e.target.value })} placeholder="owner@example.com" style={inputStyle} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>Slack Username</label>
+              <input value={form.slack_username} onChange={e => setForm({ ...form, slack_username: e.target.value })} placeholder="@username" style={inputStyle} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
               <button type="submit" disabled={saving} style={buttonStyle}>{saving ? 'Saving...' : editingId ? 'Update Owner' : 'Add Owner'}</button>
               {editingId && <button type="button" onClick={resetForm} style={{ ...buttonStyle, background: '#64748b' }}>Cancel</button>}
             </div>
@@ -157,19 +167,21 @@ function OwnerManagement() {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
               <thead style={{ background: '#f1f5f9' }}>
-                <tr>{['Owner Name', 'Type', 'Status', 'Actions'].map(label => <th key={label} style={{ textAlign: 'left', padding: 13, fontSize: 13 }}>{label}</th>)}</tr>
+                <tr>{['Owner Name', 'Type', 'Email Address', 'Slack Username', 'Status', 'Actions'].map(label => <th key={label} style={{ textAlign: 'left', padding: 13, fontSize: 13 }}>{label}</th>)}</tr>
               </thead>
               <tbody>
                 {owners.map(owner => <tr key={owner.id}>
                   <td style={tdStyle}>{owner.owner_name}</td>
                   <td style={tdStyle}>{owner.owner_type === 'CLIENT' ? 'Client' : 'Internal'}</td>
+                  <td style={tdStyle}>{owner.email_address || '-'}</td>
+                  <td style={tdStyle}>{owner.slack_username || '-'}</td>
                   <td style={tdStyle}>{owner.is_active ? 'Active' : 'Inactive'}</td>
                   <td style={tdStyle}>
                     <button onClick={() => editOwner(owner)} style={linkButton}>Edit</button>
                     <button onClick={() => toggleActive(owner)} style={linkButton}>{owner.is_active ? 'Deactivate' : 'Activate'}</button>
                   </td>
                 </tr>)}
-                {!owners.length && <tr><td colSpan="4" style={{ ...tdStyle, textAlign: 'center', color: '#64748b' }}>No owners added for this project yet.</td></tr>}
+                {!owners.length && <tr><td colSpan="6" style={{ ...tdStyle, textAlign: 'center', color: '#64748b' }}>No owners added for this project yet.</td></tr>}
               </tbody>
             </table>
           </div>
