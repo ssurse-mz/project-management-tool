@@ -44,6 +44,20 @@ function isInCurrentWeek(item) {
   return Boolean(first && last && first <= sunday && last >= monday)
 }
 
+function addDays(date, days) {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+function dateKey(date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+function formatDate(date, options = { day: '2-digit', month: 'short' }) {
+  return date.toLocaleDateString('en-GB', options)
+}
+
 function ScheduleTracker() {
   const [trackers, setTrackers] = useState([])
   const [selectedTracker, setSelectedTracker] = useState('')
@@ -56,6 +70,8 @@ function ScheduleTracker() {
   const [showAddForm, setShowAddForm] = useState(false)
   const [newItem, setNewItem] = useState({ task_deliverable: '', week: '', phase_sprint: '', start_date: '', end_date: '', status: 'Not Started', what_is_pending: '', dependency_owner: '', client_owner: '', internal_owner: '', revised_start: '', revised_end: '' })
   const [addingItem, setAddingItem] = useState(false)
+  const [scheduleView, setScheduleView] = useState('table')
+  const [timelineScale, setTimelineScale] = useState('week')
   const timers = useRef({})
   const pending = useRef({})
   const latestItems = useRef([])
@@ -286,11 +302,21 @@ function ScheduleTracker() {
         <p style={{ color: '#64748b', fontSize: 12 }}>Item ID will be generated automatically when the item is saved.</p>
         <button type="submit" disabled={addingItem} style={{ background: '#15803d', color: '#fff', border: 0, borderRadius: 6, padding: '9px 16px', fontWeight: 600, cursor: addingItem ? 'wait' : 'pointer' }}>{addingItem ? 'Adding...' : 'Add Action Item'}</button>
       </form>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', margin: '18px 0 12px' }}>
+        <div style={{ display: 'flex', gap: 6, padding: 4, border: '1px solid #cbd5e1', borderRadius: 8, background: '#fff' }}>
+          <button type="button" onClick={() => setScheduleView('table')} style={viewButtonStyle(scheduleView === 'table')}>Table View</button>
+          <button type="button" onClick={() => setScheduleView('timeline')} style={viewButtonStyle(scheduleView === 'timeline')}>Timeline View</button>
+        </div>
+        {scheduleView === 'timeline' && <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ color: '#64748b', fontSize: 13 }}>Scale:</span>
+          {['day', 'week', 'month'].map(scale => <button key={scale} type="button" onClick={() => setTimelineScale(scale)} style={viewButtonStyle(timelineScale === scale)}>{scale[0].toUpperCase() + scale.slice(1)}</button>)}
+        </div>}
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 10, fontSize: 12, color: '#475569' }}>
         {Object.entries(STATUS_COLORS).map(([status, color]) => <span key={status} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: color, border: '1px solid #cbd5e1' }} />{status}</span>)}
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 3 }} />Current week</span>
       </div>
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'auto', maxHeight: '72vh', width: '100%' }}>
+      {scheduleView === 'table' ? <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'auto', maxHeight: '72vh', width: '100%' }}>
         <table style={{ width: '100%', minWidth: 2300, borderCollapse: 'separate', borderSpacing: 0, textAlign: 'left' }}>
           <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
             <tr>{['Item ID', ...FIELDS.map(f => f[1]), 'Save Status', 'Action'].map(label => <th key={label} style={{ padding: 10, borderBottom: '1px solid #cbd5e1', whiteSpace: 'nowrap', fontSize: 12, background: '#f1f5f9' }}>{label}</th>)}</tr>
@@ -311,9 +337,92 @@ function ScheduleTracker() {
             {!filteredItems.length && <tr><td colSpan={FIELDS.length + 3} style={{ padding: 24, textAlign: 'center' }}>{items.length ? 'No schedule items match the selected filters.' : 'No schedule items found.'}</td></tr>}
           </tbody>
         </table>
-      </div>
+      </div> : <TimelineView items={filteredItems} scale={timelineScale} />}
+
     </> : <p>No active schedule trackers found. Import a schedule to get started.</p>}
   </main>
+}
+
+
+function viewButtonStyle(active) {
+  return { border: active ? '1px solid #2563eb' : '1px solid transparent', borderRadius: 6, padding: '8px 12px', background: active ? '#eff6ff' : '#fff', color: active ? '#1d4ed8' : '#334155', fontWeight: 600, cursor: 'pointer', fontSize: 13 }
+}
+
+function TimelineView({ items, scale }) {
+  const datedItems = items.map(item => ({
+    ...item,
+    timelineStart: parseLocalDate(item.revised_start || item.start_date),
+    timelineEnd: parseLocalDate(item.revised_end || item.end_date),
+  })).filter(item => item.timelineStart || item.timelineEnd).map(item => {
+    const start = item.timelineStart || item.timelineEnd
+    const end = item.timelineEnd || item.timelineStart
+    return { ...item, timelineStart: start <= end ? start : end, timelineEnd: start <= end ? end : start }
+  }).sort((a, b) => a.timelineStart - b.timelineStart)
+
+  if (!datedItems.length) return <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 28, color: '#64748b', textAlign: 'center' }}>No dated schedule items are available for the selected filters.</div>
+
+  const minDate = new Date(Math.min(...datedItems.map(item => item.timelineStart.getTime())))
+  const maxDate = new Date(Math.max(...datedItems.map(item => item.timelineEnd.getTime())))
+  minDate.setDate(1)
+  maxDate.setMonth(maxDate.getMonth() + 1, 0)
+  const totalDays = Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const todayOffset = Math.round((today - minDate) / 86400000)
+  const intervals = []
+  if (scale === 'day') {
+    for (let d = new Date(minDate); d <= maxDate; d = addDays(d, 1)) intervals.push({ key: dateKey(d), label: formatDate(d, { day: '2-digit', month: 'short' }) })
+  } else if (scale === 'month') {
+    for (let d = new Date(minDate.getFullYear(), minDate.getMonth(), 1); d <= maxDate; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) intervals.push({ key: dateKey(d), label: formatDate(d, { month: 'short', year: 'numeric' }) })
+  } else {
+    const firstMonday = addDays(minDate, -((minDate.getDay() + 6) % 7))
+    for (let d = firstMonday; d <= maxDate; d = addDays(d, 7)) intervals.push({ key: dateKey(d), label: formatDate(d) })
+  }
+  const unitWidth = scale === 'day' ? 44 : scale === 'week' ? 92 : 130
+  const timelineWidth = Math.max(650, intervals.length * unitWidth)
+  const statusColors = { 'Not Started': '#94a3b8', 'In Progress': '#3b82f6', 'On Hold': '#d97706', 'Completed': '#16a34a', 'Cancelled': '#cbd5e1' }
+  const groups = datedItems.reduce((acc, item) => {
+    const key = item.phase_sprint?.trim() || 'Unassigned Phase'
+    ;(acc[key] ||= []).push(item)
+    return acc
+  }, {})
+  const showToday = todayOffset >= 0 && todayOffset <= totalDays
+  return <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', padding: '12px 16px', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: 12 }}>
+      <span>{datedItems.length} dated items</span><span>Dates use revised values when provided</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 9, height: 9, background: '#facc15', borderRadius: '50%' }} />Today</span>
+    </div>
+    <div style={{ overflowX: 'auto', maxHeight: '72vh' }}>
+      <div style={{ minWidth: 850 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '270px 1fr', position: 'sticky', top: 0, zIndex: 3, background: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
+          <div style={{ padding: '12px 14px', fontWeight: 700, fontSize: 12 }}>Task / Deliverable</div>
+          <div style={{ position: 'relative', width: timelineWidth, display: 'grid', gridTemplateColumns: `repeat(${intervals.length}, ${unitWidth}px)` }}>
+            {intervals.map(interval => <div key={interval.key} style={{ padding: '12px 4px', borderLeft: '1px solid #e2e8f0', color: '#475569', fontSize: 11, whiteSpace: 'nowrap' }}>{interval.label}</div>)}
+          </div>
+        </div>
+        {Object.entries(groups).map(([groupName, groupItems]) => <div key={groupName}>
+          <div style={{ padding: '9px 14px', background: '#eef2ff', color: '#3730a3', fontWeight: 700, fontSize: 12 }}>{groupName}</div>
+          {groupItems.map(item => {
+            const startOffset = Math.max(0, (item.timelineStart - minDate) / 86400000)
+            const endOffset = Math.min(totalDays, (item.timelineEnd - minDate) / 86400000 + 1)
+            const left = startOffset / totalDays * timelineWidth
+            const width = Math.max(8, (endOffset - startOffset) / totalDays * timelineWidth)
+            const barColor = statusColors[item.status] || '#64748b'
+            return <div key={item.id} style={{ display: 'grid', gridTemplateColumns: '270px 1fr', minHeight: 48, borderBottom: '1px solid #f1f5f9' }}>
+              <div style={{ padding: '7px 12px', minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{item.item_id}</div>
+                <div title={item.task_deliverable} style={{ fontSize: 12, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.task_deliverable}</div>
+              </div>
+              <div style={{ position: 'relative', width: timelineWidth, backgroundImage: `linear-gradient(to right, #f1f5f9 1px, transparent 1px)`, backgroundSize: `${unitWidth}px 100%` }}>
+                {showToday && <div style={{ position: 'absolute', left: todayOffset / totalDays * timelineWidth, top: 0, bottom: 0, width: 2, background: '#eab308', zIndex: 1 }} />}
+                <div title={`${item.task_deliverable} · ${formatDate(item.timelineStart, { day: '2-digit', month: 'short', year: 'numeric' })} – ${formatDate(item.timelineEnd, { day: '2-digit', month: 'short', year: 'numeric' })} · ${item.status}`} style={{ position: 'absolute', left, width, top: 12, height: 24, borderRadius: 5, background: barColor, opacity: item.status === 'Cancelled' ? 0.55 : 1, zIndex: 2, minWidth: 8 }} />
+              </div>
+            </div>
+          })}
+        </div>)}
+      </div>
+    </div>
+  </section>
 }
 
 const filterLabelStyle = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#334155' }
